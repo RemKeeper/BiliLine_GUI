@@ -1,15 +1,7 @@
 package main
 
 import (
-	"bytes"
-	_ "embed"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/widget"
-	"github.com/vtb-link/bianka/basic"
-	"image/color"
 	"math/rand"
 	"net/http"
 	"os"
@@ -18,25 +10,11 @@ import (
 	"runtime"
 	"time"
 
-	"golang.org/x/exp/slog"
-
+	"github.com/vtb-link/bianka/basic"
 	"github.com/vtb-link/bianka/live"
-
 	"github.com/vtb-link/bianka/proto"
-
-	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/container"
+	"golang.org/x/exp/slog"
 )
-
-//go:embed Resource/Wx.jpg
-var WxJpg []byte
-
-//go:embed Resource/Alipay.jpg
-var AliPayJpg []byte
-
-//go:embed Resource/AlipayRedPack.jpg
-var AliPayRedPack []byte
 
 func CalculateTimeDifference(timeString string) time.Duration {
 	location, err := time.LoadLocation("Asia/Shanghai")
@@ -46,25 +24,19 @@ func CalculateTimeDifference(timeString string) time.Duration {
 	layout := "2006-01-02 15:04:05"
 	t, err := time.ParseInLocation(layout, timeString, location)
 	if err != nil {
-		panic(err)
+		return 0
 	}
-	// 计算当前时间与给定时间之间的差异
-	diff := time.Since(t)
-	return diff
+	return time.Since(t)
 }
 
 func RemoveTags(str string) string {
-	// 创建正则表达式匹配模式
 	re := regexp.MustCompile(`<.*?>`)
-	// 使用空字符串替换匹配到的部分
-	result := re.ReplaceAllString(str, "")
-	return result
+	return re.ReplaceAllString(str, "")
 }
 
 func SendLineToWs(NormalLine Line, Gift GiftLine, LineType int) {
 	switch {
 	case len(NormalLine.OpenID) > 0:
-
 		Send := WsPack{
 			OpMessage: OpAdd,
 			LineType:  LineType,
@@ -141,28 +113,28 @@ func SendWhereToWs(OpenId string) {
 }
 
 func DeleteLine(OpenId string) {
+	lineMu.Lock()
+	defer lineMu.Unlock()
+
 	switch {
 	case line.GuardIndex[OpenId] != 0:
-		line.GuardLine = append(line.GuardLine[:line.GuardIndex[OpenId]-1],
-			line.GuardLine[line.GuardIndex[OpenId]:]...)
-		SendDelToWs(GuardLineType, line.GuardIndex[OpenId]-1, OpenId)
+		idx := line.GuardIndex[OpenId]
+		line.GuardLine = append(line.GuardLine[:idx-1], line.GuardLine[idx:]...)
+		SendDelToWs(GuardLineType, idx-1, OpenId)
 		delete(line.GuardIndex, OpenId)
 		line.UpdateIndex(GuardLineType)
 		SetLine(line)
-
 	case line.GiftIndex[OpenId] != 0:
-		line.GiftLine = append(line.GiftLine[:line.GiftIndex[OpenId]-1],
-			line.GiftLine[line.GiftIndex[OpenId]:]...)
-		SendDelToWs(GiftLineType, line.GiftIndex[OpenId]-1, OpenId)
+		idx := line.GiftIndex[OpenId]
+		line.GiftLine = append(line.GiftLine[:idx-1], line.GiftLine[idx:]...)
+		SendDelToWs(GiftLineType, idx-1, OpenId)
 		delete(line.GiftIndex, OpenId)
 		line.UpdateIndex(GiftLineType)
 		SetLine(line)
-
 	case line.CommonIndex[OpenId] != 0:
-
-		line.CommonLine = append(line.CommonLine[:line.CommonIndex[OpenId]-1],
-			line.CommonLine[line.CommonIndex[OpenId]:]...)
-		SendDelToWs(CommonLineType, line.CommonIndex[OpenId]-1, OpenId)
+		idx := line.CommonIndex[OpenId]
+		line.CommonLine = append(line.CommonLine[:idx-1], line.CommonLine[idx:]...)
+		SendDelToWs(CommonLineType, idx-1, OpenId)
 		delete(line.CommonIndex, OpenId)
 		line.UpdateIndex(CommonLineType)
 		SetLine(line)
@@ -170,67 +142,25 @@ func DeleteLine(OpenId string) {
 }
 
 func DeleteFirst() {
-	if len(line.GuardLine) != 0 {
-		DeleteLine(line.GuardLine[0].OpenID)
-	} else if len(line.GiftLine) != 0 {
-		DeleteLine(line.GiftLine[0].OpenID)
-	} else if len(line.CommonLine) != 0 {
-		DeleteLine(line.CommonLine[0].OpenID)
+	lineMu.RLock()
+	var openID string
+	switch {
+	case len(line.GuardLine) != 0:
+		openID = line.GuardLine[0].OpenID
+	case len(line.GiftLine) != 0:
+		openID = line.GiftLine[0].OpenID
+	case len(line.CommonLine) != 0:
+		openID = line.CommonLine[0].OpenID
 	}
-}
-
-func assistUI() *fyne.Container {
-	Wx := canvas.NewImageFromReader(bytes.NewReader(WxJpg), "Wx.jpg")
-	Wx.FillMode = canvas.ImageFillOriginal
-	AliPay := canvas.NewImageFromReader(bytes.NewReader(AliPayJpg), "Alipay.jpg")
-	AliPay.FillMode = canvas.ImageFillOriginal
-	AliPayRed := canvas.NewImageFromReader(bytes.NewReader(AliPayRedPack), "AliPayRedPack.jpg")
-	AliPayRed.FillMode = canvas.ImageFillOriginal
-	Cont := container.NewHBox(Wx, AliPay, AliPayRed)
-	return Cont
-}
-
-func DisplaySpecialUserListUI() *fyne.Container {
-	SpecialUserBoxItem := make(map[string]*fyne.Container)
-
-	Cont := container.NewVBox()
-	for k, v := range SpecialUserList {
-		var timeCanvas = canvas.NewText(time.Unix(v.EndTime, 0).Format("2006-01-02 15:04:05"), color.White)
-		SpecialUserBoxItem[k] = container.NewHBox(
-			canvas.NewText(v.UserName, color.White),
-			timeCanvas,
-			widget.NewButton("删除", func() {
-				delete(SpecialUserList, k)
-				globalConfiguration.SpecialUserList = SpecialUserList
-				SetConfig(globalConfiguration)
-				Cont.Remove(SpecialUserBoxItem[k])
-			}),
-			widget.NewButton("修改截止时间", func() {
-				var selectedYear, selectedMonth, selectedDay string
-				dialog.ShowCustomConfirm("选择截止日期", "确定", "取消", NewDatePicker(&selectedYear, &selectedMonth, &selectedDay), func(b bool) {
-					timestamp, err := ConvertToTimestamp(selectedYear, selectedMonth, selectedDay)
-					if err != nil {
-						dialog.ShowError(errors.New("时间选择错误"), CtrlWindows)
-					}
-					SpecialUserList[k] = SpecialUserStruct{
-						EndTime:  timestamp,
-						UserName: v.UserName,
-					}
-					globalConfiguration.SpecialUserList = SpecialUserList
-					SetConfig(globalConfiguration)
-					timeCanvas.Text = time.Unix(timestamp, 0).Format("2006-01-02 15:04:05")
-					Cont.Refresh()
-				}, SpecialUserSetWindows)
-			}),
-		)
-		Cont.Add(SpecialUserBoxItem[k])
+	lineMu.RUnlock()
+	if openID != "" {
+		DeleteLine(openID)
 	}
-	return Cont
 }
 
 func randomInt(min, max int) int {
-	rand.New(rand.NewSource(time.Now().UnixNano()))
-	return rand.Intn(max-min+1) + min
+	r := rand.New(rand.NewSource(time.Now().UnixNano()))
+	return r.Intn(max-min+1) + min
 }
 
 func CleanOldVersion() {
@@ -238,9 +168,7 @@ func CleanOldVersion() {
 	if err != nil {
 		_ = os.Remove("./line.json")
 		_ = os.Remove("./lineConfig.json")
-
 		_, _ = os.Create("./Version " + NowVersion)
-		return
 	}
 }
 
@@ -260,7 +188,6 @@ func AgreeOpenUrl(url string) error {
 		cmd = "Agree"
 		os.Exit(0)
 	default:
-		// "linux", "freebsd", "openbsd", "netbsd"
 		cmd = "xdg-open"
 	}
 	args = append(args, url)
@@ -280,12 +207,7 @@ func Restart() {
 		slog.Error("重启失败", "err", err)
 		return
 	}
-	if WsClient != nil {
-		WsClient.Close()
-	}
-	if AppClient != nil && GameId != "" {
-		_ = AppClient.AppEnd(GameId)
-	}
+	CloseRoomConnect(AppClient, GameId, WsClient, CloseHeartbeatChan)
 	os.Exit(0)
 }
 
@@ -302,30 +224,24 @@ func NewHeartbeat(client *live.Client, GameId string, CloseChan chan bool) {
 				}
 			case <-CloseChan:
 				tk.Stop()
-				break
+				return
 			}
 		}
 	}()
 }
 
 func CloseRoomConnect(AppClient *live.Client, GameId string, WsClient *basic.WsClient, HeartbeatCloseChan chan bool) {
-	fmt.Println("触发关闭函数")
-	// Non-blocking send to HeartbeatCloseChan
-
 	if WsClient != nil {
 		WsClient.Close()
 	}
-	if AppClient != nil {
-		AppClient.AppEnd(GameId)
+	if AppClient != nil && GameId != "" {
+		_ = AppClient.AppEnd(GameId)
 	}
-
 	if HeartbeatCloseChan != nil {
 		select {
 		case HeartbeatCloseChan <- true:
 		default:
-			break
 		}
 	}
-
-	App.Quit()
+	mygoQuit()
 }

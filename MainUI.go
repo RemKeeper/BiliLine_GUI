@@ -1,149 +1,254 @@
 package main
 
 import (
-	"bytes"
 	_ "embed"
 	"encoding/json"
-	"fmt"
-	"image/color"
 	"io"
 	"net/http"
-	"strconv"
 	"time"
 
-	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/widget"
-	"github.com/atotto/clipboard"
-	"golang.org/x/exp/slog"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 //go:embed Resource/404.jpg
 var Pic404 []byte
 
-func MakeMainUI(Windows fyne.Window, Config RunConfig) *fyne.Container {
-	Windows.SetTitle("主页面")
-	var RoomInformationObtained RoomInfo
-	for RoomId == 0 && roomConnectErr == nil {
-	}
-	if roomConnectErr != nil || RoomId == 0 {
-		dialog.ShowError(DisplayError{Message: "连接直播间失败，请检查身份码或开放平台配置"}, Windows)
-		return container.NewVBox(
-			widget.NewLabel("连接直播间失败"),
-			widget.NewButton("返回配置", func() {
-				Windows.SetContent(MakeConfigUI(Windows, Config))
-			}),
-		)
-	}
-	fmt.Println("主线程房间号", RoomId)
-	RoomInformationObtained, err := GetRoomInfo(strconv.Itoa(RoomId))
-	if err != nil {
-		dialog.ShowError(DisplayError{Message: "获得房间信息错误 请重新输入房间号"}, Windows)
-	}
+//go:embed Resource/Wx.jpg
+var WxJpg []byte
 
-	if RoomInformationObtained.Code != 0 {
-		dialog.ShowError(DisplayError{Message: "房间号不存在，请检查是否输入正确"}, Windows)
-	}
-	// HACK:应付折扣礼物的临时功能函数
-	GetRoomGiftData(RoomInformationObtained.Data.RoomId)
+//go:embed Resource/Alipay.jpg
+var AliPayJpg []byte
 
-	TittleDisplay := container.NewHBox(
-		canvas.NewText("标题:", color.White),
-		canvas.NewText(RoomInformationObtained.Data.Title, color.White),
-	)
-	LiveStatusDisplay := container.NewHBox(
-		canvas.NewText("当前状态:", color.White), []fyne.CanvasObject{
-			canvas.NewText("未开播", color.White),
-			canvas.NewText("直播中", color.RGBA{R: 100, G: 221, B: 221, A: 255}),
-			canvas.NewText("轮播中", color.RGBA{R: 58, G: 150, B: 221, A: 255}),
-		}[RoomInformationObtained.Data.LiveStatus])
-	DescDisplay := container.NewHBox(
-		canvas.NewText("描述:", color.White),
-		widget.NewLabel(RemoveTags(RoomInformationObtained.Data.Description)),
-	)
+//go:embed Resource/AlipayRedPack.jpg
+var AliPayRedPack []byte
 
-	var CoverDisplay io.Reader = bytes.NewReader(Pic404)
-	get, err := http.Get(RoomInformationObtained.Data.UserCover)
-	if err != nil {
-		slog.Error("获取直播封面错误", "err", err)
-	} else {
-		defer get.Body.Close()
-		CoverDisplay = get.Body
-	}
+var (
+	sponsorWx, _      = ui.DecodeBitmap(WxJpg)
+	sponsorAliPay, _  = ui.DecodeBitmap(AliPayJpg)
+	sponsorRedPack, _ = ui.DecodeBitmap(AliPayRedPack)
+)
 
-	LiveCoverDisplay := canvas.NewImageFromReader(CoverDisplay, "直播封面")
-	LiveCoverDisplay.FillMode = canvas.ImageFillOriginal
-
-	JumpToConfigUI := widget.NewButton("重新设置", func() {
-		Windows.SetContent(MakeConfigUI(Windows, Config))
+func mainWindowView(win *mygo.Window) {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
+		ui.Show(func() bool { return mainPage.Get() == "config" }, func() {
+			configPageView()
+		}, func() {
+			mainPageView(win)
+		})
+		ui.Dialog(errorOpen, func(panel ui.Element) {
+			panel.Label("错误")
+			ui.Text("提示").Style(s.FontWeight(s.Bold), s.FontSize(16))
+			ui.Text(errorMsg)
+			ui.Row().Style(s.Justify(s.End)).Children(func() {
+				ui.PrimaryButton("确定").OnClick(func() { errorOpen.Set(false) })
+			})
+		})
 	})
-	CopyLineUrlButton := widget.NewButton("复制排队组件Url", func() {
-		err = clipboard.WriteAll(httpDisplayURL("/web"))
-		if err != nil {
-			dialog.ShowError(DisplayError{"写入剪贴板错误"}, Windows)
-			return
+}
+
+func mainPageView(win *mygo.Window) {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
+		ui.Show(roomInfoLoading, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12)).Children(func() {
+				ui.Spinner()
+				ui.Text("正在连接直播间...")
+			})
+		}, func() {
+			ui.Show(mainFailed, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(12)).Children(func() {
+					ui.Text("连接直播间失败").Style(s.FontSize(18), s.FontWeight(s.Bold))
+					ui.Button("返回配置").OnClick(func() { mainPage.Set("config") })
+				})
+			}, func() {
+				mainContent(win)
+			})
+		})
+	})
+}
+
+func mainContent(win *mygo.Window) {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Baseline)).Children(func() {
+				ui.Text("标题:").Style(s.TextColor(s.Palette.TextMuted))
+				ui.Text(func() string { return roomInfo.Get().Data.Title }).Style(s.FontWeight(s.Bold))
+			})
+			ui.Row().Style(s.Gap(8), s.Align(s.Baseline)).Children(func() {
+				ui.Text("当前状态:").Style(s.TextColor(s.Palette.TextMuted))
+				ui.Text(func() string {
+					status := roomInfo.Get().Data.LiveStatus
+					switch status {
+					case 0:
+						return "未开播"
+					case 1:
+						return "直播中"
+					case 2:
+						return "轮播中"
+					default:
+						return "未知"
+					}
+				}).Style(s.Dynamic(func() s.Attr {
+					switch roomInfo.Get().Data.LiveStatus {
+					case 1:
+						return s.TextColor(s.RGB(100, 221, 221))
+					case 2:
+						return s.TextColor(s.RGB(58, 150, 221))
+					default:
+						return s.TextColor(s.Palette.Text)
+					}
+				}))
+			})
+			ui.Row().Style(s.Gap(8), s.Align(s.Start)).Children(func() {
+				ui.Text("描述:").Style(s.TextColor(s.Palette.TextMuted))
+				ui.Text(func() string { return RemoveTags(roomInfo.Get().Data.Description) }).Style(s.Grow(1))
+			})
+
+			ui.Box().Style(s.Width(s.Fill), s.MaxHeight(260), s.Radius(8), s.Overflow(s.Clip), s.Background(s.Palette.Surface)).Children(func() {
+				ui.Image(coverImage).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(240))
+			})
+
+			ui.Show(func() bool { return roomInfo.Get().Data.LiveStatus == 1 }, func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Baseline)).Children(func() {
+					ui.Text("直播开始时间:").Style(s.TextColor(s.Palette.TextMuted))
+					ui.Text(func() string { return roomInfo.Get().Data.LiveTime })
+				})
+				ui.Row().Style(s.Gap(8), s.Align(s.Baseline)).Children(func() {
+					ui.Text("已直播:").Style(s.TextColor(s.Palette.TextMuted))
+					ui.Text(func() string {
+						clockTick.Get()
+						liveTime := roomInfo.Get().Data.LiveTime
+						if liveTime == "" {
+							return "0s"
+						}
+						return CalculateTimeDifference(liveTime).Round(time.Second).String()
+					})
+				})
+			})
+
+			ui.Divider()
+
+			ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+				ui.Button("复制排队组件Url").OnClick(func() {
+					copyToClipboard(win, httpDisplayURL("/web"))
+				})
+				ui.Button("复制弹幕组件Url").OnClick(func() {
+					copyToClipboard(win, httpDisplayURL("/dm"))
+				})
+				ui.Show(func() bool { return getConfigSnapshot().EnableMusicServer }, func() {
+					ui.Button("复制音乐组件Url[仅在开启音乐插件后有效]").OnClick(func() {
+						copyToClipboard(win, musicServerURL("/music"))
+					})
+				})
+			})
+
+			ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+				ui.Button("重新设置").OnClick(func() { mainPage.Set("config") })
+				ui.Button("特殊用户设置").OnClick(func() { openSpecialUserWindow(win) })
+				ui.Button("重连弹幕服务器").OnClick(func() { Restart() })
+				ui.Show(func() bool { return randomInt(0, 10) >= 6 }, func() {
+					ui.Button("赞助作者").OnClick(func() { sponsorOpen.Set(true) })
+				})
+			})
+		})
+	})
+
+	ui.Dialog(sponsorOpen, func(panel ui.Element) {
+		panel.Label("感谢您的赞助")
+		panel.Style(s.Width(520))
+		ui.Text("感谢您的赞助").Style(s.FontSize(18), s.FontWeight(s.Bold))
+		ui.Text("赞助只会让我恰烂钱，并不会提供比别人更多的技术支持")
+		ui.Text("未成年人请勿赞助").Style(s.TextColor(s.Palette.Danger))
+		ui.Row().Style(s.Gap(12), s.Justify(s.Center), s.Wrap(true)).Children(func() {
+			sponsorImage(sponsorWx, "微信")
+			sponsorImage(sponsorAliPay, "支付宝")
+			sponsorImage(sponsorRedPack, "支付宝红包")
+		})
+		ui.Row().Style(s.Justify(s.End)).Children(func() {
+			ui.PrimaryButton("关闭").OnClick(func() { sponsorOpen.Set(false) })
+		})
+	})
+}
+
+func sponsorImage(bmp *ui.Bitmap, label string) {
+	ui.Column().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+		if bmp != nil {
+			ui.Image(bmp).Fit(ui.Contain).Style(s.Width(150), s.Height(150), s.Radius(6))
 		}
+		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	})
-	CopyDmUrlButton := widget.NewButton("复制弹幕组件Url", func() {
-		err := clipboard.WriteAll(httpDisplayURL("/dm"))
-		if err != nil {
-			dialog.ShowError(DisplayError{"写入剪贴板错误"}, Windows)
-			return
-		}
-	})
+}
 
-	CopyMusicUrlButton := widget.NewButton("复制音乐组件Url[仅在开启音乐插件后有效]", func() {
-		err := clipboard.WriteAll(musicServerURL("/music"))
-		if err != nil {
-			dialog.ShowError(DisplayError{"写入剪贴板错误"}, Windows)
-			return
-		}
-	})
-
-	SpecialSetButton := widget.NewButton("特殊用户设置", func() {
-		//初始化特殊用户设置界面
-		SpecialUserSetWindows = App.NewWindow("特殊用户设置")
-		SpecialUserSetWindows.SetIcon(svgResource)
-		SpecialUserSetWindows.Resize(fyne.NewSize(400, 600))
-		SpecialUserSetWindows.SetContent(DisplaySpecialUserListUI())
-		SpecialUserSetWindows.Show()
-	})
-
-	ReconnectButton := widget.NewButton("重连弹幕服务器", func() {
-		Restart()
-	})
-	if !globalConfiguration.EnableMusicServer {
-		CopyMusicUrlButton.Hide()
+func copyToClipboard(win *mygo.Window, text string) {
+	if win != nil {
+		win.Update(func() {
+			ui.Current().WriteClipboard(text)
+			ui.Current().Toast("已复制到剪贴板")
+		})
+		return
 	}
+	mygo.Clipboard.WriteText(text)
+}
 
-	assist := container.NewHBox()
-	if randomInt(0, 10) >= 6 {
-		assist.Add(widget.NewButton("赞助作者", func() {
-			assistDia := dialog.NewCustom("感谢您的赞助", "关闭", assistUI(), MainWindows)
-			assistDia.Show()
-			dialog.ShowError(DisplayError{Message: "赞助只会让我恰烂钱，并不会提供比别人更多的技术支持"}, MainWindows)
-			dialog.ShowError(DisplayError{Message: "未成年人请勿赞助"}, MainWindows)
-		}))
-	}
+func openSpecialUserWindow(parent *mygo.Window) {
+	notifySpecialUsersChanged()
+	w := mygo.NewWindow(mygo.WindowOptions{
+		Title:     "特殊用户设置",
+		Width:     460,
+		Height:    600,
+		MinWidth:  360,
+		MinHeight: 400,
+		Parent:    parent,
+		Content:   ui.View(specialUserView),
+	})
+	_ = w
+}
 
-	if RoomInformationObtained.Data.LiveStatus == 1 {
-		LiveStarTimeDisplay := container.NewHBox(
-			canvas.NewText("直播开始时间:", color.White),
-			canvas.NewText(RoomInformationObtained.Data.LiveTime, color.White),
-		)
-		difference := CalculateTimeDifference(RoomInformationObtained.Data.LiveTime)
-
-		LiveKeepTimeDisplay := container.NewHBox(
-			canvas.NewText("已直播:", color.White),
-			canvas.NewText(difference.String(), color.White),
-		)
-
-		return container.NewVBox(TittleDisplay, LiveStatusDisplay, DescDisplay, LiveCoverDisplay, LiveStarTimeDisplay, LiveKeepTimeDisplay, CopyLineUrlButton, CopyDmUrlButton, CopyMusicUrlButton, JumpToConfigUI, SpecialSetButton, ReconnectButton, assist)
-	} else {
-		return container.NewVBox(TittleDisplay, LiveStatusDisplay, DescDisplay, LiveCoverDisplay, CopyLineUrlButton, CopyDmUrlButton, CopyMusicUrlButton, JumpToConfigUI, SpecialSetButton, ReconnectButton, assist)
-	}
+func specialUserView() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
+		ui.Text("特殊用户列表").Style(s.FontSize(18), s.FontWeight(s.Bold))
+		ui.Text("特殊用户不受关键词限制，可直接加入舰长队列").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				ui.Show(func() bool { return len(specialUsers.Get()) == 0 }, func() {
+					ui.Text("暂无特殊用户").Style(s.TextColor(s.Palette.TextMuted))
+				})
+				ui.For(specialUsers, func(e SpecialUserEntry) string { return e.OpenID }, func(e SpecialUserEntry) {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(8), s.Radius(6), s.Background(s.Palette.Surface)).Children(func() {
+						ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+							ui.Text(e.UserName).Style(s.FontWeight(s.Medium))
+							ui.Text(time.Unix(e.EndTime, 0).Format("2006-01-02 15:04:05")).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+						})
+						ui.Button("修改截止时间").OnClick(func() {
+							editSpecialSig.Set(&editSpecialTarget{OpenID: e.OpenID, UserName: e.UserName, EndTime: e.EndTime})
+						})
+						ui.Button("删除").OnClick(func() {
+							deleteSpecialUser(e.OpenID)
+						})
+					})
+				})
+			})
+		})
+		ui.DialogFor(editSpecialSig, func(t *editSpecialTarget, panel ui.Element) {
+			panel.Label("修改截止时间")
+			ui.Text("修改截止时间").Style(s.FontWeight(s.Bold))
+			ui.Text(t.UserName).Style(s.TextColor(s.Palette.TextMuted))
+			date := ui.NewSignal(time.Unix(t.EndTime, 0))
+			ui.Field("截止日期", func() {
+				ui.DateInput(date)
+			})
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				ui.Button("取消").OnClick(func() { editSpecialSig.Set(nil) })
+				ui.PrimaryButton("确定").OnClick(func() {
+					chosen := date.Peek()
+					end := time.Date(chosen.Year(), chosen.Month(), chosen.Day(), 23, 59, 59, 0, time.Local).Unix()
+					setSpecialUser(t.OpenID, SpecialUserStruct{EndTime: end, UserName: t.UserName})
+					editSpecialSig.Set(nil)
+				})
+			})
+		})
+	})
 }
 
 func GetRoomInfo(RoomId string) (RoomInfo, error) {
@@ -164,15 +269,7 @@ func GetRoomInfo(RoomId string) (RoomInfo, error) {
 	return GetRoomInfo, nil
 }
 
-func MakeSpecialManagerList(SpecialUserList map[string]int64) *fyne.Container {
-	vbox := container.NewVBox()
-	for k, v := range SpecialUserList {
-		vbox.Add(container.NewHBox(canvas.NewText(k, color.White), canvas.NewText("到期时间:"+TimestampToTime(v).String(), color.White)))
-	}
-	return vbox
-}
-
-// TimestampToTime 时间戳转时间
 func TimestampToTime(timestamp int64) (FormatTime time.Time) {
 	return time.Unix(timestamp, 0)
 }
+

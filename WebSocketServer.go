@@ -2,7 +2,6 @@ package main
 
 import (
 	_ "embed"
-	"encoding/json"
 	"fmt"
 	"io/fs"
 	"net"
@@ -310,39 +309,13 @@ func WebServer() *http.ServeMux {
 
 	// 静态同步接口
 
-	mux.HandleFunc("/getAllLine", func(writer http.ResponseWriter, request *http.Request) {
-		lineJson, err := json.Marshal(line)
-		if err != nil {
-			return
-		}
-		_, err = writer.Write(lineJson)
-		if err != nil {
-			return
-		}
-	})
+	mux.HandleFunc("/getAllLine", handleGetAllLine)
 
-	mux.HandleFunc("/getLineLength", func(writer http.ResponseWriter, request *http.Request) {
-		LineLength := len(line.GuardLine) + len(line.GiftLine) + len(line.CommonLine)
-		_, err := writer.Write([]byte(strconv.Itoa(LineLength)))
-		if err != nil {
-			return
-		}
-	})
+	mux.HandleFunc("/getLineLength", handleGetLineLength)
 
-	mux.HandleFunc("/getConfig", func(writer http.ResponseWriter, request *http.Request) {
-		ConfigJsonByte, err := json.Marshal(globalConfiguration)
-		if err != nil {
-			return
-		}
-		_, err = writer.Write(ConfigJsonByte)
-		if err != nil {
-			return
-		}
-	})
+	mux.HandleFunc("/getConfig", handleGetConfig)
 
-	mux.HandleFunc("/EXIT", func(writer http.ResponseWriter, request *http.Request) {
-		CloseRoomConnect(AppClient, GameId, WsClient, CloseHeartbeatChan)
-	})
+	mux.HandleFunc("/EXIT", handleExit)
 
 	return mux
 }

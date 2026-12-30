@@ -2,38 +2,29 @@ package main
 
 import (
 	"fmt"
-	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
-	"golang.org/x/image/colornames"
+
+	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
-func MakeUpdateUI(NewVersion VersionSct) *fyne.Container {
-
-	versionLabel := widget.NewLabel(NewVersion.Version)
-	versionCountLabel := widget.NewLabel(fmt.Sprintf("版本号:%d", NewVersion.VersionCount))
-	updateDateLabel := widget.NewLabel(NewVersion.UpdateDate)
-
-	changelogTitle := widget.NewLabel("变更记录:")
-	var changelogItems []fyne.CanvasObject
-	for _, msg := range NewVersion.Changelog {
-		changelogItems = append(changelogItems, widget.NewLabel(msg))
+func updateView(v VersionSct) func() {
+	return func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
+			ui.Text("检测到新版本").Style(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(s.RGB(100, 221, 221)))
+			ui.Text(v.Version).Style(s.FontWeight(s.Medium))
+			ui.Text(fmt.Sprintf("版本号:%d", v.VersionCount)).Style(s.TextColor(s.Palette.TextMuted))
+			ui.Text(v.UpdateDate).Style(s.TextColor(s.Palette.TextMuted))
+			ui.Text("变更记录:").Style(s.FontWeight(s.Medium))
+			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+					for _, msg := range v.Changelog {
+						ui.Text("• " + msg).Style(s.FontSize(12))
+					}
+				})
+			})
+			ui.PrimaryButton("下载更新").OnClick(func() {
+				_ = AgreeOpenUrl(v.UpdateUrl)
+			})
+		})
 	}
-
-	content := container.NewVBox(
-		canvas.NewText("检测到新版本", colornames.Aqua),
-		versionLabel,
-		versionCountLabel,
-		updateDateLabel,
-		changelogTitle,
-		container.NewVBox(changelogItems...),
-		widget.NewButton("下载更新", func() {
-			err := AgreeOpenUrl(NewVersion.UpdateUrl)
-			if err != nil {
-				return
-			}
-		}),
-	)
-	return content
 }

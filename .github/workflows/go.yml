@@ -22,7 +22,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.22.1'
+          go-version-file: go.mod
 
       - name: Get version from Version.go
         id: get_version
@@ -47,11 +47,11 @@ jobs:
             Set-Content RoomConnect.go
           (Get-Content RoomConnect.go) -replace 'AccessSecret\s*=\s*".*"', "AccessSecret = `"$env:ACCESSSECRET`"" |
             Set-Content RoomConnect.go
-          (Get-Content RoomConnect.go) -replace 'AppID\s*=\s*\d+', "AppID = $env:APPID" |
+          (Get-Content RoomConnect.go) -replace 'AppID\s*(?:int64\s*)?=\s*\d+', "AppID int64 = $env:APPID" |
             Set-Content RoomConnect.go
 
       - name: Build Windows GUI executable
-        run: go build -o "BiliLine_v${{ env.VERSION }}.exe" -ldflags "-w -s -H=windowsgui"
+        run: go build -o "BiliLine_v${{ env.VERSION }}.exe" -ldflags "-w -s -H=windowsgui" -tags mygo_nowebview
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
@@ -71,12 +71,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.22.1'
-
-      - name: Install Fyne / CGO dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc pkg-config libgl1-mesa-dev xorg-dev libxkbcommon-dev
+          go-version-file: go.mod
 
       - name: Get version from Version.go
         id: get_version
@@ -101,12 +96,10 @@ jobs:
           fi
           sed -i "s/AccessKey[[:space:]]*=[[:space:]]*\".*\"/AccessKey = \"$ACCESSKEY\"/" RoomConnect.go
           sed -i "s/AccessSecret[[:space:]]*=[[:space:]]*\".*\"/AccessSecret = \"$ACCESSSECRET\"/" RoomConnect.go
-          sed -i "s/AppID[[:space:]]*=[[:space:]]*[0-9][0-9]*/AppID = $APPID/" RoomConnect.go
+          sed -i "s/AppID[[:space:]]*\(int64[[:space:]]*\)\?=[[:space:]]*[0-9][0-9]*/AppID int64 = $APPID/" RoomConnect.go
 
       - name: Build Linux amd64 binary
-        env:
-          CGO_ENABLED: "1"
-        run: go build -o "BiliLine_v${VERSION}_linux_amd64" -ldflags "-w -s"
+        run: go build -o "BiliLine_v${VERSION}_linux_amd64" -ldflags "-w -s" -tags mygo_nowebview
 
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v4
@@ -158,3 +151,5 @@ jobs:
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+
