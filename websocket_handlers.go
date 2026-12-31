@@ -37,6 +37,18 @@ func handleGetConfig(writer http.ResponseWriter, request *http.Request) {
 	}
 }
 
+func handleGetMusicOverlay(writer http.ResponseWriter, request *http.Request) {
+	writer.Header().Set("Content-Type", "application/json; charset=utf-8")
+	data, err := json.Marshal(currentMusicOverlay())
+	if err != nil {
+		return
+	}
+	_, err = writer.Write(data)
+	if err != nil {
+		return
+	}
+}
+
 func handleExit(writer http.ResponseWriter, request *http.Request) {
 	clientMu.Lock()
 	client := AppClient

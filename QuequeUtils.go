@@ -7,12 +7,23 @@ import (
 	"github.com/vtb-link/bianka/proto"
 )
 
+func musicKeyword(msg string) string {
+	keyword, ok := strings.CutPrefix(strings.TrimSpace(msg), "点歌 ")
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(keyword)
+}
+
 func ResponseQueCtrl(DmParsed *proto.CmdDanmuData) {
 	cfg := getConfigSnapshot()
 
-	if cfg.EnableMusicServer {
-		if strings.HasPrefix(DmParsed.Msg, "点歌 ") {
-			SendMusicServer("search", DmParsed.Msg[7:])
+	if keyword := musicKeyword(DmParsed.Msg); keyword != "" {
+		switch {
+		case cfg.EnableNeteaseMusic:
+			music.Request(keyword, DmParsed.Uname)
+		case cfg.EnableMusicServer:
+			SendMusicServer("search", keyword)
 		}
 	}
 

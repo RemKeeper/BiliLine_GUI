@@ -164,6 +164,7 @@ type RunConfig struct {
 	CurrentQueueSizeDisplay bool
 	MaxLineCount            int
 	EnableMusicServer       bool
+	EnableNeteaseMusic      bool
 	DmDisplayNoSleep        bool
 	//滚动间隔
 	ScrollInterval int

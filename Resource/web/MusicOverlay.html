@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="referrer" content="never">
+    <title>直播点歌展示</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            --panel: rgba(12, 16, 28, 0.72);
+            --line: rgba(255, 255, 255, 0.12);
+            --text: #f4f7ff;
+            --muted: rgba(244, 247, 255, 0.68);
+            --accent: #66d1ff;
+            --pink: #fb7299;
+        }
+        * { box-sizing: border-box; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: transparent;
+            color: var(--text);
+            font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        }
+        .stage {
+            width: min(520px, 100vw);
+            padding: 16px;
+        }
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            padding: 16px 18px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+        }
+        .kicker {
+            color: var(--accent);
+            font-size: 12px;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+        .title {
+            margin: 8px 0 4px;
+            font-size: 26px;
+            font-weight: 700;
+            line-height: 1.25;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+        }
+        .meta, .requester, .empty {
+            color: var(--muted);
+            font-size: 14px;
+        }
+        .lyric {
+            margin-top: 14px;
+            min-height: 2.4em;
+            font-size: 22px;
+            font-weight: 600;
+            line-height: 1.4;
+            color: #fff;
+            text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+        }
+        .lyric.missing { color: var(--muted); font-weight: 500; }
+        .section { margin-top: 14px; }
+        .section h2 {
+            margin: 0 0 8px;
+            font-size: 13px;
+            color: var(--pink);
+            font-weight: 700;
+        }
+        ol {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+        li {
+            display: flex;
+            gap: 8px;
+            padding: 7px 0;
+            border-top: 1px solid var(--line);
+            font-size: 14px;
+        }
+        .idx { color: var(--accent); min-width: 1.6em; }
+        .song { flex: 1; }
+        .who { color: var(--muted); font-size: 12px; }
+    </style>
+</head>
+<body>
+<div class="stage">
+    <div class="card">
+        <div class="kicker" id="status">等待播放</div>
+        <div class="title" id="title">当前没有播放</div>
+        <div class="meta" id="artist"></div>
+        <div class="requester" id="requester"></div>
+        <div class="lyric missing" id="lyric">暂无歌词</div>
+        <div class="section">
+            <h2>点歌列表</h2>
+            <ol id="requests"></ol>
+            <div class="empty" id="requestsEmpty">暂无点歌</div>
+        </div>
+        <div class="section" id="upcomingSection" hidden>
+            <h2>歌单待播</h2>
+            <ol id="upcoming"></ol>
+        </div>
+    </div>
+</div>
+<script>
+    function displayBase() {
+        if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+            return window.location.origin;
+        }
+        return "http://127.0.0.1:10100";
+    }
+
+    function setText(id, value) {
+        document.getElementById(id).textContent = value || "";
+    }
+
+    function renderList(id, items, emptyId) {
+        const list = document.getElementById(id);
+        list.innerHTML = "";
+        (items || []).forEach((item, index) => {
+            const li = document.createElement("li");
+            const idx = document.createElement("span");
+            idx.className = "idx";
+            idx.textContent = String(index + 1);
+            const song = document.createElement("div");
+            song.className = "song";
+            const name = document.createElement("div");
+            name.textContent = item.Title || item.Label || "未知曲目";
+            song.appendChild(name);
+            const detail = [item.Artist, item.Source, item.Requester ? item.Requester + " 点播" : ""].filter(Boolean).join(" · ");
+            if (detail) {
+                const who = document.createElement("div");
+                who.className = "who";
+                who.textContent = detail;
+                song.appendChild(who);
+            }
+            li.appendChild(idx);
+            li.appendChild(song);
+            list.appendChild(li);
+        });
+        if (emptyId) {
+            document.getElementById(emptyId).style.display = items && items.length ? "none" : "block";
+        }
+    }
+
+    function render(data) {
+        const playing = !!data.Playing;
+        setText("status", playing ? (data.Paused ? "已暂停" : "正在播放") : "等待播放");
+        setText("title", playing ? (data.Title || "未知曲目") : "当前没有播放");
+        setText("artist", playing ? [data.Artist, data.Source].filter(Boolean).join(" · ") : "");
+        setText("requester", playing && data.Requester ? data.Requester + " 点播" : "");
+        const lyric = document.getElementById("lyric");
+        const text = data.Lyric || "暂无歌词";
+        lyric.textContent = text;
+        lyric.classList.toggle("missing", !data.HasLyrics || text === "暂无歌词");
+        renderList("requests", data.Requests || [], "requestsEmpty");
+        const upcoming = data.Upcoming || [];
+        document.getElementById("upcomingSection").hidden = upcoming.length === 0;
+        renderList("upcoming", upcoming);
+    }
+
+    async function tick() {
+        try {
+            const res = await fetch(displayBase() + "/getMusicOverlay", { cache: "no-store" });
+            if (res.ok) {
+                render(await res.json());
+            }
+        } catch (err) {
+            console.log(err);
+        }
+    }
+
+    tick();
+    setInterval(tick, 250);
+</script>
+</body>
+</html>

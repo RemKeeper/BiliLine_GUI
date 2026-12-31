@@ -1,9 +1,7 @@
 package main
 
 import (
-	"bytes"
 	_ "embed"
-	"image/png"
 	"io"
 	"net/http"
 	"strconv"
@@ -11,15 +9,15 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	s "github.com/egoist/mygo/style"
 	"github.com/vtb-link/bianka/basic"
 	"github.com/vtb-link/bianka/live"
 	"golang.org/x/exp/slog"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
-//go:embed Resource/bilibili-line.svg
-var icon []byte
+//go:generate npx --yes @resvg/resvg-js-cli@2.6.2-beta.1 --no-system-font --fit-width 256 Resource/bilibili-line.svg Icon.png
+//go:embed Icon.png
+var iconPNG []byte
 
 var (
 	RoomId              int
@@ -92,6 +90,7 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		slog.Error("app run error", "err", err)
 	}
+	music.Stop()
 	CloseRoomConnect(AppClient, GameId, WsClient, CloseHeartbeatChan)
 }
 
@@ -99,8 +98,6 @@ func startApp(cfgErr error) {
 	if cfgErr != nil {
 		mainPage.Set("config")
 	}
-
-	iconPNG := renderIconPNG()
 
 	var mainWin *mygo.Window
 	mainWin = mygo.NewWindow(mygo.WindowOptions{
@@ -111,9 +108,7 @@ func startApp(cfgErr error) {
 		MinHeight: 400,
 		Content:   ui.View(func() { mainWindowView(mainWin) }),
 	})
-	if len(iconPNG) > 0 {
-		_ = mainWin.SetIcon(iconPNG)
-	}
+	setWindowIcon(mainWin)
 
 	var ctrlWin *mygo.Window
 	ctrlWin = mygo.NewWindow(mygo.WindowOptions{
@@ -124,9 +119,7 @@ func startApp(cfgErr error) {
 		MinHeight: 400,
 		Content:   ui.View(controlView),
 	})
-	if len(iconPNG) > 0 {
-		_ = ctrlWin.SetIcon(iconPNG)
-	}
+	setWindowIcon(ctrlWin)
 	var closeClicks int
 	ctrlWin.OnClose(func(e *mygo.CloseEvent) {
 		if e.Quitting {
@@ -143,6 +136,9 @@ func startApp(cfgErr error) {
 
 	if cfgErr == nil {
 		cfg := getConfigSnapshot()
+		if cfg.EnableNeteaseMusic {
+			music.Start()
+		}
 		go func() {
 			client, gameId, wsClient, closeChan := RoomConnect(cfg.IdCode)
 			clientMu.Lock()
@@ -158,7 +154,7 @@ func startApp(cfgErr error) {
 
 	go func() {
 		if v, ok := CheckVersion(); ok {
-			mygo.RunOnMain(func() { openUpdateWindow(v, iconPNG) })
+			mygo.RunOnMain(func() { openUpdateWindow(v) })
 		}
 	}()
 
@@ -166,7 +162,7 @@ func startApp(cfgErr error) {
 	startQueuePoller()
 }
 
-func openUpdateWindow(v VersionSct, iconPNG []byte) {
+func openUpdateWindow(v VersionSct) {
 	w := mygo.NewWindow(mygo.WindowOptions{
 		Title:     "有新版本",
 		Width:     300,
@@ -175,9 +171,7 @@ func openUpdateWindow(v VersionSct, iconPNG []byte) {
 		MinHeight: 240,
 		Content:   ui.View(updateView(v)),
 	})
-	if len(iconPNG) > 0 {
-		_ = w.SetIcon(iconPNG)
-	}
+	setWindowIcon(w)
 }
 
 func loadRoomInfo() {
@@ -252,18 +246,8 @@ func loadRoomInfo() {
 	})
 }
 
-func renderIconPNG() (out []byte) {
-	defer func() {
-		if recover() != nil {
-			out = nil
-		}
-	}()
-	img := ui.Render(func() {
-		ui.Image(ui.MustParseSVG(icon)).Style(s.Width(64), s.Height(64))
-	}, 64, 64, 1)
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		return nil
+func setWindowIcon(w *mygo.Window) {
+	if err := w.SetIcon(iconPNG); err != nil {
+		slog.Error("设置窗口图标失败", "err", err)
 	}
-	return buf.Bytes()
 }

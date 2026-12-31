@@ -25,3 +25,9 @@
 
 # Go workspace file
 go.work
+
+# Local Bilibili open-platform credentials
+key.go
+
+# Runtime logs
+*.log

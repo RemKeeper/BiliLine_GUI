@@ -22,7 +22,8 @@ func configPageView() {
 	isOnlyGift := ui.NewSignal(cfg.IsOnlyGift)
 	transparentBackground := ui.NewSignal(cfg.TransparentBackground)
 	displayQueSize := ui.NewSignal(cfg.CurrentQueueSizeDisplay)
-	enableMusicServer := ui.NewSignal(cfg.EnableMusicServer)
+	enableMusicServer := ui.NewSignal(cfg.EnableMusicServer && !cfg.EnableNeteaseMusic)
+	enableNetease := ui.NewSignal(cfg.EnableNeteaseMusic)
 	dmNoSleep := ui.NewSignal(cfg.DmDisplayNoSleep)
 	autoScrollLine := ui.NewSignal(cfg.AutoScrollLine)
 
@@ -86,7 +87,16 @@ func configPageView() {
 					ui.TextInput(giftPrice).Placeholder("加入队列的礼物价格门槛(RMB)")
 				})
 				ui.Checkbox(displayQueSize, "显示当前队列长度")
-				ui.Checkbox(enableMusicServer, "启用音乐服务器[已半废弃]")
+				ui.Checkbox(enableNetease, "启用内置点歌（网易云 / B 站，弹幕：点歌 歌名）").OnChange(func() {
+					if enableNetease.Peek() {
+						enableMusicServer.Set(false)
+					}
+				})
+				ui.Checkbox(enableMusicServer, "使用旧版外部音乐插件（端口 99）").OnChange(func() {
+					if enableMusicServer.Peek() {
+						enableNetease.Set(false)
+					}
+				})
 				ui.Checkbox(dmNoSleep, "弹幕页面显示不休眠(移动端实验性)")
 				ui.Field("队列最大容量", func() {
 					ui.TextInput(maxLineCount).Placeholder("队列最大容量")
@@ -101,7 +111,7 @@ func configPageView() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			ui.PrimaryButton("保存配置并开始").OnClick(func() {
 				saveConfig(idCode.Peek(), lineKey.Peek(), giftJoinLine.Peek(), giftPriceDisplay.Peek(),
-					isOnlyGift.Peek(), transparentBackground.Peek(), displayQueSize.Peek(), enableMusicServer.Peek(),
+					isOnlyGift.Peek(), transparentBackground.Peek(), displayQueSize.Peek(), enableMusicServer.Peek(), enableNetease.Peek(),
 					dmNoSleep.Peek(), autoScrollLine.Peek(), guardColor.Peek(), giftColor.Peek(), commonColor.Peek(),
 					dmColor.Peek(), giftPrice.Peek(), maxLineCount.Peek(), scrollInterval.Peek())
 			})
@@ -133,7 +143,7 @@ func colorRow(label string, color *ui.Signal[s.Color]) {
 	})
 }
 
-func saveConfig(idCode, lineKey string, giftJoinLine, giftPriceDisplay, isOnlyGift, transparentBackground, displayQueSize, enableMusicServer, dmNoSleep, autoScrollLine bool, guardColor, giftColor, commonColor, dmColor s.Color, giftPriceText, maxLineText, scrollText string) {
+func saveConfig(idCode, lineKey string, giftJoinLine, giftPriceDisplay, isOnlyGift, transparentBackground, displayQueSize, enableMusicServer, enableNetease, dmNoSleep, autoScrollLine bool, guardColor, giftColor, commonColor, dmColor s.Color, giftPriceText, maxLineText, scrollText string) {
 	if strings.TrimSpace(idCode) == "" {
 		showError("身份码不能为空")
 		return
@@ -198,7 +208,8 @@ func saveConfig(idCode, lineKey string, giftJoinLine, giftPriceDisplay, isOnlyGi
 		TransparentBackground:   transparentBackground,
 		MaxLineCount:            lineMaxLength,
 		CurrentQueueSizeDisplay: displayQueSize,
-		EnableMusicServer:       enableMusicServer,
+		EnableMusicServer:       enableMusicServer && !enableNetease,
+		EnableNeteaseMusic:      enableNetease,
 		DmDisplayNoSleep:        dmNoSleep,
 		ScrollInterval:          scrollIntervalSec * 2,
 		AutoScrollLine:          autoScrollLine,

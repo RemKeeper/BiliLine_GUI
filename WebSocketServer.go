@@ -66,6 +66,9 @@ var DmDisplayHtml []byte
 //go:embed Resource/web/js/NoSleep.min.js
 var NoSleepJs []byte
 
+//go:embed Resource/web/MusicOverlay.html
+var MusicOverlayHtml []byte
+
 // 使用互斥锁保护共享资源
 var (
 	queueLock sync.Mutex
@@ -234,6 +237,16 @@ func WebServer() *http.ServeMux {
 			return
 		}
 	})
+
+	mux.HandleFunc("/music", func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, err := writer.Write(MusicOverlayHtml)
+		if err != nil {
+			return
+		}
+	})
+
+	mux.HandleFunc("/getMusicOverlay", handleGetMusicOverlay)
 
 	mux.HandleFunc("/dm", func(writer http.ResponseWriter, request *http.Request) {
 

@@ -9,8 +9,8 @@ import (
 const updateUrl = "https://lineupversion.rem.asia/"
 
 const (
-	NowVersion      = "1.4.5"
-	NowVersionCount = 45
+	NowVersion      = "1.4.6"
+	NowVersionCount = 46
 )
 
 func CheckVersion() (VersionSct, bool) {

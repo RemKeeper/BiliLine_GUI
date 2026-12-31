@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math/rand"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"regexp"
@@ -71,7 +72,7 @@ func SendDmToWs(Dm *proto.CmdDanmuData) {
 
 func SendMusicServer(Path, Keyword string) {
 	for i := 0; i < 3; i++ {
-		get, err := http.Get(musicServerURL("/" + Path + "?keyword=" + Keyword))
+		get, err := http.Get(musicServerURL("/" + Path + "?keyword=" + url.QueryEscape(Keyword)))
 		if err != nil {
 			return
 		}

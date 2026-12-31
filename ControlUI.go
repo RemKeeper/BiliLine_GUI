@@ -11,6 +11,9 @@ func controlView() {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(10)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
 			ui.Text("队列控制").Style(s.FontSize(18), s.FontWeight(s.Bold))
+			if getConfigSnapshot().EnableNeteaseMusic {
+				ui.Button("直播点歌").OnClick(openMusicWindow)
+			}
 			ui.Textf("共 %d 人", ui.NewMemo(func() int {
 				snap := queueSnapshot.Get()
 				return len(snap.GuardLine) + len(snap.GiftLine) + len(snap.CommonLine)

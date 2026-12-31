@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 //go:embed Resource/404.jpg
@@ -136,11 +136,16 @@ func mainContent(win *mygo.Window) {
 				ui.Button("复制弹幕组件Url").OnClick(func() {
 					copyToClipboard(win, httpDisplayURL("/dm"))
 				})
-				ui.Show(func() bool { return getConfigSnapshot().EnableMusicServer }, func() {
+				if cfg := getConfigSnapshot(); cfg.EnableNeteaseMusic {
+					ui.Button("直播点歌").OnClick(openMusicWindow)
+					ui.Button("复制点歌组件Url").OnClick(func() {
+						copyToClipboard(win, httpDisplayURL("/music"))
+					})
+				} else if cfg.EnableMusicServer {
 					ui.Button("复制音乐组件Url[仅在开启音乐插件后有效]").OnClick(func() {
 						copyToClipboard(win, musicServerURL("/music"))
 					})
-				})
+				}
 			})
 
 			ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
@@ -272,4 +277,3 @@ func GetRoomInfo(RoomId string) (RoomInfo, error) {
 func TimestampToTime(timestamp int64) (FormatTime time.Time) {
 	return time.Unix(timestamp, 0)
 }
-
